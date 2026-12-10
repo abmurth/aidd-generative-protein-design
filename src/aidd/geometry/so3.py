@@ -253,7 +253,11 @@ def random_rotation(
 
 
 def _igso3_density(theta: torch.Tensor, sigma: float, l_max: int = 500) -> torch.Tensor:
-    """Unnormalised IGSO(3) angle density.
+    """Unnormalised IGSO(3) angle density. CPU only, float64 throughout.
+
+    Called only by :func:`_igso3_cdf`, which builds its grid on the CPU. The
+    float64 is load-bearing -- the series below is an alternating sum whose
+    terms cancel -- so this must not be handed a device tensor.
 
     The isotropic Gaussian on SO(3) has no closed form; it is a sum over
     irreducible representations,
@@ -294,12 +298,21 @@ def igso3_sample_angle(
     n_grid: int = 1024,
     generator: torch.Generator | None = None,
 ) -> torch.Tensor:
-    """Sample rotation angles from IGSO(3) by inverse-CDF on a grid."""
+    """Sample rotation angles from IGSO(3) by inverse-CDF on a grid.
+
+    The table and the search stay on the CPU in float64, and only the sampled
+    angles are moved to ``device``. The grid must be float64 -- the IGSO(3)
+    series needs the precision, and its CDF is searched by bisection -- but MPS
+    has no float64 at all, so moving the table to the device is impossible
+    rather than merely wasteful. Sampling on the CPU and moving the result also
+    keeps the draws identical across devices, as everywhere else in this
+    project.
+    """
     grid, cdf = _igso3_cdf(max(1, round(sigma * 1000)), n_grid)
-    grid, cdf = grid.to(device), cdf.to(device)
-    u = torch.rand(*shape, dtype=torch.float64, generator=generator).to(device)
+    u = torch.rand(*shape, dtype=torch.float64, generator=generator)
     idx = torch.searchsorted(cdf, u.reshape(-1).contiguous()).clamp(0, n_grid - 1)
-    return grid[idx].reshape(u.shape).float()
+    angles = grid[idx].reshape(u.shape).float()
+    return angles.to(device) if device is not None else angles
 
 
 def igso3_sample(

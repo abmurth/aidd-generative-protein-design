@@ -19,6 +19,7 @@ from aidd.geometry import (
     geodesic_interpolate,
     ideal_cb,
     igso3_sample,
+    igso3_sample_angle,
     log_map,
     project_to_so3,
     random_rotation,
@@ -285,3 +286,27 @@ def test_project_to_so3_preserves_input_dtype():
     for dtype in (torch.float32, torch.float64):
         out = project_to_so3(random_rotation((4,), dtype=dtype))
         assert out.dtype == dtype
+
+
+def test_igso3_sampling_never_needs_float64_on_the_target_device():
+    """Regression: the IGSO(3) table must stay on the CPU.
+
+    The inverse-CDF table has to be float64 (the series is an alternating sum
+    that cancels), and MPS cannot represent float64 at all -- so moving the
+    table to the device is impossible, not just slow. Only the sampled angles
+    may cross. This crashed the diffusion ablation 24 minutes into a training
+    run, after the suite passed, because every test runs on the CPU.
+    """
+    for dtype in (torch.float32, torch.float64):
+        R = igso3_sample(0.5, (32,), dtype=dtype)
+        assert R.dtype == dtype
+        eye = torch.eye(3, dtype=dtype).expand_as(R)
+        tol = 1e-5 if dtype is torch.float32 else 1e-10
+        assert torch.allclose(R @ R.transpose(-1, -2), eye, atol=tol)
+
+
+def test_igso3_sample_angle_returns_cpu_float32_by_default():
+    angles = igso3_sample_angle(0.5, (16,))
+    assert angles.device.type == "cpu"
+    assert angles.dtype == torch.float32
+    assert (angles >= 0).all() and (angles <= math.pi).all()
