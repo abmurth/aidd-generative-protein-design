@@ -36,7 +36,7 @@ how the complex happens to be oriented in its coordinate file.
 
 ```bash
 make venv install          # uv virtualenv + editable install
-make test                  # 116 tests, no network or data required
+make test                  # 118 tests, no network or data required
 
 make fetch                 # ~2400 structures from the RCSB PDB (~1 GB)
 make build                 # parse, annotate, cluster, split, cache
@@ -157,7 +157,10 @@ place as perfect — and placement relative to the epitope is the entire point.
 Built from the RCSB PDB, not a prepackaged dataset:
 
 - Two targeted searches (Fab-antigen complexes with ≥3 protein entities, plus
-  nanobody complexes with ≥2), unioned and recorded in `data/manifest.json`.
+  nanobody complexes with ≥2), unioned into 3137 candidate entries and recorded
+  in `data/manifest.json`. Targeting matters: a single broad `antibody` search
+  allowing two protein entities yields 20% usable complexes, because it is
+  dominated by unbound Fab crystals. The two-query union yields 42%.
 - Heavy and light V domains identified from two conserved landmarks — the
   framework cysteine and the J-region `W-G-x-G` / `F-G-x-G` motif — with Kabat
   CDR-H3 bounds between them. No ANARCI dependency.
@@ -165,9 +168,17 @@ Built from the RCSB PDB, not a prepackaged dataset:
   plausible length, and a non-immunoglobulin chain in real contact with it.
   Rejections are counted by reason and reported.
 
-Yield is about 20% of what the search returns, and the reasons are printed by
-`aidd build`. Most losses are unbound Fab crystals (a heavy and a light chain
-with nothing to bind) — the search is full-text, so it finds them.
+From 2892 downloaded structures this gives **1240 usable complexes in 839
+sequence clusters**, split 868 / 186 / 186. The CDR-H3 loops run 3–24 residues
+with a median of 11, which matches the known human repertoire distribution —
+an independent check that the annotation is finding real CDR-H3s rather than
+arbitrary windows.
+
+Yield is 42%, and every rejection is counted by reason and printed by
+`aidd build`: 901 structures had no non-immunoglobulin chain (unbound Fab
+crystals — the search is full-text, so it finds them), 676 had no recognisable
+heavy-chain V domain, 95 had an antigen too far from the loop to condition on,
+and 10 had unmodelled residues inside CDR-H3.
 
 **Splits are by sequence cluster, never by structure.** The PDB contains many
 depositions of the same antibody: different resolutions, crystal forms, point
@@ -198,7 +209,7 @@ src/aidd/
   baselines.py    prior, linear, native, PSSM, uniform, ESM-2
   train.py        training loop, checkpointing, ablation switches
   cli.py          aidd fetch | build | train | sample | bench
-tests/            116 tests: geometry, equivariance, metrics, data, end-to-end
+tests/            118 tests: geometry, equivariance, metrics, data, end-to-end
 configs/          smoke, base (laptop), cuda, and the two ablations
 ```
 
@@ -210,10 +221,10 @@ to their caveats.
 
 ## Honest limitations
 
-- **The dataset is small** — a few hundred complexes after clustering. This is
-  the binding constraint on everything. Conclusions about method A versus
-  method B at this scale are weak evidence, and the report says so where it
-  applies.
+- **The dataset is small** — 1240 complexes in 839 clusters, against the tens
+  of thousands a published model would use. This is the binding constraint on
+  everything. Conclusions about method A versus method B at this scale are weak
+  evidence, and the report says so where it applies.
 - **No forward-folding check.** The standard self-consistency protocol refolds
   a designed sequence (ESMFold, or a cofolding model) and measures scRMSD to
   the intended backbone. That is the single most informative missing metric;
