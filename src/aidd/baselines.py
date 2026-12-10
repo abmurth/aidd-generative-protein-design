@@ -266,28 +266,61 @@ class ESMSequence:
     def sample(
         self, frames: Rigid, batch: Batch, generator: torch.Generator | None = None
     ) -> list[str]:
+        """Infill the loop one residue at a time, most-confident first.
+
+        Decoding all masked positions at once with independent argmax is the
+        obvious implementation and it is a strawman: a masked language model
+        conditions each prediction on the *other* positions being known, so
+        filling a dozen adjacent masks simultaneously collapses to a run of
+        whichever residue is individually most likely (this returned ``LLLL``
+        for a four-residue loop). Iterative decoding -- fill the single most
+        confident position, re-run with it revealed, repeat -- is how such a
+        model is meant to be used, and it costs K forward passes on a 35M
+        parameter network.
+
+        A baseline is only informative if it is the strongest honest version of
+        itself. Beating a crippled one proves nothing.
+        """
         if not self.available:
             return ["" for _ in range(len(batch))]
         assert self.tokenizer is not None and self.model is not None
 
         out = []
         for b in range(len(batch)):
-            design = batch.design_mask[b]
-            heavy = batch.segment[b] == 0
-            keep = heavy & batch.pad_mask[b]
-            tokens = batch.restype[b][keep]
-            is_design = design[keep]
+            keep = (batch.segment[b] == 0) & batch.pad_mask[b]
+            chars = list(decode_sequence(batch.restype[b][keep].cpu().numpy()))
+            design_positions = [
+                i for i, flag in enumerate(batch.design_mask[b][keep].tolist()) if flag
+            ]
+            for i in design_positions:
+                chars[i] = self.tokenizer.mask_token
 
-            chars = list(decode_sequence(tokens.cpu().numpy()))
-            for i, flag in enumerate(is_design.tolist()):
-                if flag:
-                    chars[i] = self.tokenizer.mask_token
-            text = " ".join(chars)
+            remaining = set(design_positions)
+            while remaining:
+                enc = self.tokenizer(" ".join(chars), return_tensors="pt")
+                logits = self.model(**enc).logits[0]
+                probs = torch.softmax(logits, dim=-1)
 
-            enc = self.tokenizer(text, return_tensors="pt")
-            logits = self.model(**enc).logits[0]
-            mask_positions = (enc["input_ids"][0] == self.tokenizer.mask_token_id).nonzero().squeeze(-1)
-            pred_ids = logits[mask_positions].argmax(-1)
-            decoded = "".join(self.tokenizer.convert_ids_to_tokens(pred_ids.tolist()))
-            out.append("".join(c for c in decoded if c in RESTYPES))
+                # Offset by one for the leading <cls> token.
+                best = None
+                for i in remaining:
+                    p, token_id = probs[i + 1].max(-1)
+                    aa = self.tokenizer.convert_ids_to_tokens([int(token_id)])[0]
+                    if aa not in RESTYPES[:20]:
+                        # Ignore special tokens; take the best real residue.
+                        order = probs[i + 1].argsort(descending=True)
+                        for candidate in order.tolist():
+                            aa = self.tokenizer.convert_ids_to_tokens([candidate])[0]
+                            if aa in RESTYPES[:20]:
+                                p = probs[i + 1, candidate]
+                                break
+                    if best is None or float(p) > best[0]:
+                        best = (float(p), i, aa)
+
+                assert best is not None
+                _, position, residue = best
+                chars[position] = residue
+                remaining.discard(position)
+
+            out.append("".join(chars[i] for i in design_positions))
         return out
