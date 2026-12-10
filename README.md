@@ -215,9 +215,25 @@ configs/          smoke, base (laptop), cuda, and the two ablations
 
 ## Results
 
-See [REPORT.md](REPORT.md) for the numbers, what they show, and what they do
-not. The short version lives there rather than here so that the claims sit next
-to their caveats.
+Full numbers, with their caveats, in **[REPORT.md](REPORT.md)**. Headlines, on
+186 held-out complexes with 8 designs each:
+
+| | flow (this project) | untrained prior | native (oracle) |
+|---|---|---|---|
+| Loop closure error | **0.77 Å** | 10.01 Å | 0.03 Å |
+| Peptide-bond violations | **0.13** | 0.97 | 0.01 |
+| Ramachandran favoured | **0.76** | 0.36 | 0.90 |
+| RMSD to native loop | **3.54 Å** | 12.21 Å | 0.00 Å |
+| Within-target diversity | 2.97 Å | 12.10 Å | — |
+| Max identity to training loops | 0.58 | 0.47 | 0.53 |
+
+Sequence design reaches 0.30 native CDR-H3 recovery on crystal backbones,
+against 0.15 for a PSSM over training loops and 0.07 for ESM-2 35M infill.
+
+Removing the epitope from the conditioning set costs 15% on RMSD and 70% on
+closure error, so the model is genuinely using the target. Flow matching and
+the diffusion ablation come out statistically indistinguishable at this scale —
+the report says so rather than claiming a win.
 
 ## Honest limitations
 

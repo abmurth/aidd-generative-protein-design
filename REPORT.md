@@ -172,7 +172,99 @@ nothing else to go on and conditioning information is worth most.
 
 ## Benchmark
 
-<!-- BENCH_TABLE -->
+186 held-out complexes, 8 designs each, identical seeds across methods. Full
+table in `runs/base/bench/results.md`; per-target values in `per_target.json`.
+
+**Structure quality** — lower is better except Ramachandran:
+
+| method | closure err (Å) | bond violations | clashes (int / ctx) | Rama favoured | RMSD to native (Å) | diversity (Å) |
+|---|---|---|---|---|---|---|
+| **flow + inverse folding** | **0.77** | **0.13** | **0.43** / **0.87** | **0.76** | **3.54** | 2.97 |
+| diffusion ablation | 0.56 | 0.22 | 0.41 / 1.05 | 0.70 | 3.71 | 3.15 |
+| no-epitope ablation | 1.31 | 0.28 | 0.78 / 1.25 | 0.70 | 4.16 | 3.21 |
+| prior (untrained) | 10.01 | 0.97 | 1.21 / 5.56 | 0.36 | 12.21 | 12.10 |
+| linear baseline | 1.53 | 0.79 | 3.90 / 3.15 | 0.43 | 19.02 | 21.26 |
+| *native (oracle)* | *0.03* | *0.01* | *0.06 / 0.15* | *0.90* | *0.00* | *0.00* |
+
+**Sequence design**, all scored on native backbones so the comparison is only
+about sequence modelling:
+
+| method | native recovery | pairwise identity | max identity to train |
+|---|---|---|---|
+| *native sequence (ceiling)* | *1.00* | *1.00* | *0.53* |
+| **inverse folding head** | **0.30** | 0.61 | 0.60 |
+| PSSM over training loops | 0.15 | 0.16 | 0.50 |
+| ESM-2 35M infill | 0.07 | 1.00 | 0.36 |
+| uniform (floor) | 0.05 | 0.05 | 0.35 |
+
+### What this shows
+
+**The trained model dominates both naive baselines.** Against the untrained
+prior it improves closure error 13×, bond violations 7.7×, and native RMSD 3.4×
+(3.54 Å vs 12.21 Å), while reaching 0.76 of native-level Ramachandran quality.
+
+**The `linear` baseline earned its place in the table.** It closes the loop
+tolerably (1.53 Å) — better than the no-epitope ablation — so a table reporting
+only closure would make it look competitive. Its RMSD is 19.0 Å, the worst of
+any method including the untrained prior, and it has 9× the internal clashes of
+the flow model. A loop can attach correctly at both ends and still be threaded
+through the protein. This is precisely the reading-two-columns-together point
+that the benchmark exists to force.
+
+**Designs are diverse and not copied.** Within-target diversity is 2.97 Å RMSD
+— the model is not emitting one answer eight times — while maximum identity to
+any training loop is 0.58, in line with the 0.53 the *native* test loops
+themselves score. Nothing is being recalled from training.
+
+**Epitope conditioning helps sample quality, not just loss.** RMSD 3.54 vs
+4.16 Å, closure 0.77 vs 1.31 Å, bond violations 0.13 vs 0.28. Consistent with
+the per-time analysis above, and visible in the thing we actually care about.
+
+**Flow and diffusion are statistically indistinguishable here.** Flow is better
+on RMSD (3.54 vs 3.71) and bond geometry (0.13 vs 0.22); diffusion is better on
+closure (0.56 vs 0.77). At 186 targets and this effect size, **this does not
+support a claim that either method is superior** for the problem. The defensible
+statements are the practical ones: flow matching needed one closed-form geodesic
+where diffusion needed a numerically tabulated IGSO(3) density, and it samples
+deterministically in few steps.
+
+One trap worth naming: the diffusion run reaches a *lower validation loss*
+(0.711 vs 0.876), which looks like a win and is not a comparison at all. The two
+processes corrupt frames differently, so at the same nominal `t` the expected
+endpoint displacement differs — the losses are on different scales. Only
+generated-sample metrics compare the two, which is why the table above, not the
+training curve, is the evidence.
+
+**The inverse-folding head beats sequence-only methods by a clear margin** — 2×
+the PSSM and 4× ESM-2 infill — so the structural conditioning is doing real
+work rather than being decoration. But at 0.30 against a 1.00 ceiling, and 0.98
+on its own training data, it is the weakest component.
+
+Two caveats on the sequence rows. ESM-2 35M is the smallest model in the family
+and its pairwise identity of 1.00 shows it returns the same answer every time
+(it is decoded greedily); a larger ESM with sampling would do better, and its
+0.07 should be read as "a small pLM with no structural input", not as a verdict
+on protein language models. And recovery is measured against a single crystal
+sequence, which penalises designs that are plausible but not native — the
+metric that would not is the forward-folding check this project lacks.
+
+### A qualitative check
+
+Designs for three held-out targets (`make sample`, written as PDB files with
+designed residues flagged at B-factor 100):
+
+| target | native CDR-H3 | three designs |
+|---|---|---|
+| 1DQJ | `WGGDV` | `LYYDH`, `KGAVY`, `GGGKY` |
+| 1JHL | `DDNYGAMDY` | `HDYYYYFDY`, `YYYYGSFDY`, `ERDYGYFDY` |
+| 1JPS | `DTAAYFDY` | `GGGYAMDY`, `GYGWDFDF`, `RVGSAFDY` |
+
+The model has learned the conserved C-terminal motif of CDR-H3 — the
+J-region-derived `...FDY` / `...MDY` — and reproduces it in designs for both
+nine- and eight-residue loops while varying the hypervariable middle. That is
+the right division of behaviour: conserved where real repertoires are
+conserved, diverse where they are diverse. It is also the kind of thing no
+scalar metric in the table reports, which is why the PDB export exists.
 
 ## Limitations
 
