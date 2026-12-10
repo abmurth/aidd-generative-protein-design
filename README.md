@@ -36,7 +36,7 @@ how the complex happens to be oriented in its coordinate file.
 
 ```bash
 make venv install          # uv virtualenv + editable install
-make test                  # 118 tests, no network or data required
+make test                  # 123 tests, no network or data required
 
 make fetch                 # ~2400 structures from the RCSB PDB (~1 GB)
 make build                 # parse, annotate, cluster, split, cache
@@ -209,7 +209,7 @@ src/aidd/
   baselines.py    prior, linear, native, PSSM, uniform, ESM-2
   train.py        training loop, checkpointing, ablation switches
   cli.py          aidd fetch | build | train | sample | bench
-tests/            118 tests: geometry, equivariance, metrics, data, end-to-end
+tests/            123 tests: geometry, equivariance, metrics, data, end-to-end
 configs/          smoke, base (laptop), cuda, and the two ablations
 ```
 
