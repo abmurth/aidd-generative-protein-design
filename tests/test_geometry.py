@@ -261,3 +261,27 @@ def test_ideal_cb_is_equivariant():
     assert torch.allclose(
         ideal_cb(*moved), G.apply(ideal_cb(N, CA, C)[None])[0], atol=1e-8
     )
+
+
+def test_project_to_so3_works_in_float32():
+    """Regression: the SVD must not hard-require float64.
+
+    Apple's MPS backend has no float64, so an unconditional upcast crashes
+    there. Every test in this file runs on the CPU, so the only thing that can
+    catch the mistake here is checking the float32 path explicitly.
+    """
+    R = random_rotation((16,), dtype=torch.float32)
+    noisy = R + 0.01 * torch.randn_like(R)
+    P = project_to_so3(noisy)
+
+    assert P.dtype == torch.float32
+    eye = torch.eye(3).expand_as(P)
+    assert torch.allclose(P @ P.transpose(-1, -2), eye, atol=1e-5)
+    assert torch.linalg.det(P).gt(0).all()
+    assert rotation_angle(R.transpose(-1, -2) @ P).max() < 0.05
+
+
+def test_project_to_so3_preserves_input_dtype():
+    for dtype in (torch.float32, torch.float64):
+        out = project_to_so3(random_rotation((4,), dtype=dtype))
+        assert out.dtype == dtype

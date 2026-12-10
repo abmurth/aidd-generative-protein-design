@@ -188,12 +188,30 @@ def geodesic_interpolate(
     return R0 @ exp_map(t * tan)
 
 
+def _svd_dtype(tensor: torch.Tensor) -> torch.dtype:
+    """Highest precision the tensor's device supports for linear algebra.
+
+    Apple's MPS backend has no float64 at all, so an unconditional ``.double()``
+    raises there. The tensors here are 3x3 and near-orthogonal already, so
+    float32 is ample -- the upcast is belt-and-braces for the CPU and CUDA
+    paths, not a requirement.
+
+    Worth noting how this was found: every test runs on the CPU, so a float64
+    path that cannot exist on MPS passed the whole suite and only failed when
+    sampling ran on the laptop GPU for the first time. Device-conditional code
+    needs device-conditional testing, which CI here cannot provide.
+    """
+    if tensor.device.type == "mps":
+        return torch.float32
+    return torch.float64
+
+
 def project_to_so3(M: torch.Tensor) -> torch.Tensor:
     """Nearest rotation matrix to ``M`` in Frobenius norm (via SVD).
 
     Used to clean up numerical drift after many Euler integration steps.
     """
-    U, _, Vh = torch.linalg.svd(M.double())
+    U, _, Vh = torch.linalg.svd(M.to(_svd_dtype(M)))
     R = U @ Vh
     # Guarantee det = +1 rather than a reflection.
     det = torch.linalg.det(R)

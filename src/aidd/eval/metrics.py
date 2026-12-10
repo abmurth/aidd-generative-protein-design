@@ -1,5 +1,13 @@
 """In-silico metrics for generated loops.
 
+All of these run on the CPU. Callers move tensors across at the boundary (see
+``aidd.eval.benchmark``) rather than each metric handling devices itself: the
+work is trivial next to a forward pass, and it keeps reported numbers identical
+whichever device generated the structures -- the same reasoning as
+:mod:`aidd.rng`. It also removes a whole class of bug, since a metric that
+builds an index tensor internally will otherwise mix devices and crash only
+when someone runs on a GPU.
+
 A generative model of protein structure can always produce *something*. These
 metrics exist to distinguish a loop that a protein could actually adopt from a
 plausible-looking set of coordinates, and to do it without wet-lab feedback.
@@ -149,9 +157,8 @@ def clash_count(
     internal = 0
     if CB_design.shape[0] > 2:
         d = torch.cdist(CB_design, CB_design)
-        far_in_sequence = (
-            torch.arange(CB_design.shape[0])[:, None] - torch.arange(CB_design.shape[0])[None, :]
-        ).abs() > 1
+        idx = torch.arange(CB_design.shape[0], device=CB_design.device)
+        far_in_sequence = (idx[:, None] - idx[None, :]).abs() > 1
         internal = int(((d < threshold) & far_in_sequence).sum() // 2)
 
     external = 0

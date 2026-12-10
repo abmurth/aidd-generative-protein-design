@@ -139,14 +139,23 @@ def _score_group(
     native_seq: str,
     train_loops: list[str],
 ) -> dict[str, float]:
-    """Score one target's set of designs."""
+    """Score one target's set of designs.
+
+    Everything is pulled to the CPU here, once: metrics are the boundary where
+    tensors stop being model internals and start being numbers in a table.
+    """
     per_sample: list[dict[str, float]] = []
     loops: list[torch.Tensor] = []
 
+    frames = frames.to("cpu")
+    design_mask = batch.design_mask.cpu()
+    pad_mask = batch.pad_mask.cpu()
+    native_loops = native_loops.cpu()
+
     for b in range(len(batch)):
         single = Rigid(frames.rot[b], frames.trans[b])
-        report = M.geometry_report(single, batch.design_mask[b], batch.pad_mask[b])
-        loop = M.loop_coords(single, batch.design_mask[b] & batch.pad_mask[b])
+        report = M.geometry_report(single, design_mask[b], pad_mask[b])
+        loop = M.loop_coords(single, design_mask[b] & pad_mask[b])
         loops.append(loop)
         if loop.shape == native_loops.shape:
             report["rmsd_to_native"] = M.unaligned_rmsd(loop, native_loops)
@@ -209,9 +218,10 @@ def run_benchmark(
         batch = collate([example] * cfg.eval.n_samples).to(device)
         if not cfg.train.condition_on_epitope:
             batch = mask_segment(batch, SEG_EPITOPE)
+        native_frames = batch.frames.to("cpu")
         native_loop = M.loop_coords(
-            Rigid(batch.frames.rot[0], batch.frames.trans[0]),
-            batch.design_mask[0] & batch.pad_mask[0],
+            Rigid(native_frames.rot[0], native_frames.trans[0]),
+            (batch.design_mask[0] & batch.pad_mask[0]).cpu(),
         )
 
         for method in methods:

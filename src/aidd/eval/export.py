@@ -94,16 +94,17 @@ def write_design_pdb(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
+    frames = frames.to("cpu")
     single = Rigid(frames.rot[index], frames.trans[index])
     atoms = backbone_from_frames(single)
     N, CA, C = atoms[:, 0], atoms[:, 1], atoms[:, 2]
     CB = ideal_cb(N, CA, C)
 
-    restype = batch.restype[index]
-    segment = batch.segment[index]
-    design_mask = batch.design_mask[index]
-    pad_mask = batch.pad_mask[index]
-    resindex = batch.resindex[index]
+    restype = batch.restype[index].cpu()
+    segment = batch.segment[index].cpu()
+    design_mask = batch.design_mask[index].cpu()
+    pad_mask = batch.pad_mask[index].cpu()
+    resindex = batch.resindex[index].cpu()
 
     native_seq = decode_sequence(restype.cpu().numpy())
     design_positions = torch.nonzero(design_mask & pad_mask, as_tuple=False).squeeze(-1)
