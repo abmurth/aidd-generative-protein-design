@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 import torch
 
@@ -279,3 +280,33 @@ def test_loop_coords_selects_the_design_region():
     assert coords.shape == (8, 3)
     expected = backbone_from_frames(frames)[:, 1][batch.design_mask[0]]
     assert torch.allclose(coords, expected)
+
+
+def test_max_identity_pruning_matches_brute_force():
+    """The length-based pruning must be exact, not approximate.
+
+    It exists only for speed: without it the novelty column dominates the
+    benchmark's runtime. So the thing to verify is that it changes the answer
+    for nobody.
+    """
+    from aidd.data.splits import sequence_identity
+
+    rng = np.random.default_rng(0)
+    alphabet = list("ACDEFGHIKLMNPQRSTVWY")
+    reference = [
+        "".join(rng.choice(alphabet, size=int(rng.integers(3, 25)))) for _ in range(400)
+    ]
+    for _ in range(40):
+        query = "".join(rng.choice(alphabet, size=int(rng.integers(3, 25))))
+        brute = max(sequence_identity(query, r) for r in reference)
+        assert max_identity_to_set(query, reference) == pytest.approx(brute, abs=1e-12)
+
+
+def test_max_identity_pruning_finds_an_exact_copy():
+    reference = ["AAAA", "ARNDCQEGHIK", "WWWWWWWWWWWWWWWWWWWW"]
+    assert max_identity_to_set("ARNDCQEGHIK", reference) == pytest.approx(1.0)
+
+
+def test_max_identity_handles_empty_inputs():
+    assert max_identity_to_set("", ["ARDY"]) == 0.0
+    assert math.isnan(max_identity_to_set("ARDY", []))

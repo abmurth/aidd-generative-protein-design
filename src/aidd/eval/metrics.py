@@ -246,12 +246,46 @@ def max_identity_to_set(seq: str, reference: list[str]) -> float:
 
     Run against the training loops, this is the novelty check: a design that
     scores 1.0 was copied, not designed.
+
+    Exact, but with length-based pruning, because the naive version dominates
+    the whole benchmark: ~900 training loops x 8 designs x ~190 targets x ~9
+    methods is 12 million edit-distance computations in Python.
+
+    The pruning is exact rather than approximate. Normalised identity is
+    bounded above by ``1 - |len(a) - len(b)| / max(len(a), len(b))``, since the
+    edit distance is at least the length difference. Visiting candidates in
+    order of *decreasing bound* and stopping once the bound cannot beat the
+    best identity found so far gives the same answer for less work.
+
+    Note the ordering must be by the bound, not by the length difference: the
+    bound divides by ``max(len)``, so a reference five residues shorter and one
+    five residues longer have the same length difference but different bounds.
+    Sorting by length difference breaks the monotonicity the early exit relies
+    on, which is what ``test_max_identity_pruning_matches_brute_force``
+    caught.
     """
     from ..data.splits import sequence_identity
 
     if not reference:
         return float("nan")
-    return max(sequence_identity(seq, ref) for ref in reference)
+    if not seq:
+        return 0.0
+
+    n = len(seq)
+
+    def bound_for(length: int) -> float:
+        return 1.0 - abs(length - n) / max(length, n)
+
+    best = 0.0
+    for ref in sorted(reference, key=lambda r: -bound_for(len(r)) if r else 1.0):
+        if not ref:
+            continue
+        if bound_for(len(ref)) <= best:
+            break  # ordered by decreasing bound, so nothing later can win
+        best = max(best, sequence_identity(seq, ref))
+        if best >= 1.0:
+            break
+    return best
 
 
 def amino_acid_composition(seqs: list[str]) -> dict[str, float]:
