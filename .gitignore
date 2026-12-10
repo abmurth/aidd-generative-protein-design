@@ -26,3 +26,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Working note for the next session, not part of the project.
+NEXT_STEPS.md
