@@ -1,0 +1,33 @@
+# Smallest configuration that exercises every code path end to end.
+# Used by `make smoke` and in CI: it is not expected to produce a good model,
+# only to prove that nothing is broken. Seconds on a laptop CPU.
+name: smoke
+
+data:
+  context_crop: 48
+
+model:
+  c_s: 32
+  c_z: 16
+  n_blocks: 2
+  n_heads: 2
+  c_head: 8
+  n_query_points: 2
+  n_value_points: 2
+  ifold_blocks: 1
+  ifold_decoder_layers: 1
+
+train:
+  epochs: 2
+  batch_size: 4
+  lr: 0.001
+  warmup_steps: 5
+  log_every: 1
+  device: cpu
+  checkpoint: runs/smoke/checkpoint.pt
+  log_csv: runs/smoke/train_log.csv
+
+eval:
+  n_steps: 5
+  n_samples: 2
+  out_dir: runs/smoke/bench

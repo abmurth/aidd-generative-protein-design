@@ -1,0 +1,59 @@
+# Ablation: swap conditional flow matching for frame diffusion.
+# Same network, same endpoint-prediction targets, same conditioning; only
+# the forward corruption process differs (cosine-schedule Gaussian noise on
+# translations, IGSO(3) on rotations).
+# half an hour. Every number here is a laptop compromise, and the ones that
+# would change first on real hardware are flagged.
+name: ablation-diffusion
+
+data:
+  # Pair features are O(N^2) in residues, so the context crop is the single
+  # biggest lever on memory. 96 keeps the full loop, its anchors, and the
+  # epitope while staying under ~160 residues total.
+  context_crop: 96
+  epitope_cutoff: 10.0
+  min_epitope: 5
+  val_frac: 0.15
+  test_frac: 0.15
+  split_seed: 0
+
+model:
+  # On a GPU the first changes would be c_s: 256 and n_blocks: 8; depth
+  # matters more than width for geometric reasoning, since each IPA block is
+  # one round of message passing over the structure.
+  c_s: 128
+  c_z: 64
+  n_blocks: 4
+  n_heads: 4
+  c_head: 16
+  n_query_points: 4
+  n_value_points: 4
+  ifold_blocks: 3
+  ifold_decoder_layers: 2
+  ifold_dropout: 0.1
+
+train:
+  process: diffusion
+  epochs: 150
+  batch_size: 8
+  lr: 0.0003
+  weight_decay: 0.01
+  grad_clip: 1.0
+  warmup_steps: 100
+  rot_loss_weight: 1.0
+  ifold_loss_weight: 1.0
+  ifold_noise_prob: 0.5
+  trans_prior_scale: 5.0
+  condition_on_epitope: true
+  seed: 0
+  device: auto
+  log_every: 10
+  checkpoint: runs/ablation_diffusion/checkpoint.pt
+  log_csv: runs/ablation_diffusion/train_log.csv
+
+eval:
+  n_steps: 50
+  n_samples: 8
+  temperature: 0.8
+  seed: 1234
+  out_dir: runs/ablation_diffusion/bench

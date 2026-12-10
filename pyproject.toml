@@ -1,0 +1,30 @@
+[project]
+name = "aidd"
+version = "0.1.0"
+description = "Conditional SE(3) flow matching for antibody CDR-H3 design, with honest baselines and an in-silico evaluation harness."
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4",
+    "numpy>=1.26",
+    "biotite>=0.40",
+    "pyyaml>=6.0",
+    "certifi>=2024.2.2",
+]
+
+[project.optional-dependencies]
+esm = ["transformers>=4.40"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+aidd = "aidd.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

@@ -1,0 +1,28 @@
+# Downloaded structures and the processed cache: reproducible from
+# data/manifest.json via `aidd fetch && aidd build`, and far too large to commit.
+data/cif/
+data/processed/
+
+# Training outputs. runs/*/results.md is force-added where a result is quoted
+# in the report, so the numbers in REPORT.md can be traced to a file.
+runs/
+!runs/**/results.md
+!runs/**/results.csv
+!runs/**/train_log.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
